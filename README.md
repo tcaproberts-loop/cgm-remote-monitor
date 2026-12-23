@@ -90,7 +90,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md)
         - [`bwp` (Bolus Wizard Preview)](#bwp-bolus-wizard-preview)
         - [`cage` (Cannula Age)](#cage-cannula-age)
         - [`sage` (Sensor Age)](#sage-sensor-age)
-        - [`iage` (Insulin Age)](#iage-insulin-age)
+        - [`iage` (Pen Age)](#iage-pen-age)
         - [`bage` (Battery Age)](#bage-battery-age)
         - [`treatmentnotify` (Treatment Notifications)](#treatmentnotify-treatment-notifications)
         - [`basal` (Basal Profile)](#basal-basal-profile)
@@ -458,12 +458,10 @@ autonomy for your data:
   * `SAGE_WARN` (`164`) - If time since last sensor event matches `SAGE_WARN`, user will be alarmed to to change/restart the sensor
   * `SAGE_URGENT` (`166`) - If time since last sensor event matches `SAGE_URGENT`, user will be issued a persistent warning of overdue change.
 
-##### `iage` (Insulin Age)
-  Calculates the number of days and hours since the last `Insulin Change` treatment that was recorded.
-  * `IAGE_ENABLE_ALERTS` (`false`) - Set to `true` to enable notifications to remind you of upcoming insulin reservoir change.
-  * `IAGE_INFO` (`44`) - If time since last `Insulin Change` matches `IAGE_INFO`, user will be warned of upcoming insulin reservoir change
-  * `IAGE_WARN` (`48`) - If time since last `Insulin Change` matches `IAGE_WARN`, user will be alarmed to to change the insulin reservoir
-  * `IAGE_URGENT` (`72`) - If time since last `Insulin Change` matches `IAGE_URGENT`, user will be issued a persistent warning of overdue change.
+##### `iage` (Pen Age)
+  Shows the day count of the backup insulin pen, from the latest `Insulin Change` treatment (logged as "Pen Age (new pen)"). The day it leaves the refrigerator is day 1. Display only; it sends no notifications.
+  * `IAGE_WARN` (`26`) - Day the pill turns yellow
+  * `IAGE_URGENT` (`28`) - Day the pill turns red
 
 ##### `bage` (Battery Age)
   Calculates the number of days and hours since the last `Pump Battery Change` treatment that was recorded.

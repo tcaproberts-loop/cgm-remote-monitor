@@ -1,96 +1,65 @@
 'use strict';
 
 require('should');
+const moment = require('moment-timezone');
 const helper = require('./inithelper')();
 const levels = helper.ctx.levels;
 
-describe('insulinage', function ( ) {
-    var env = require('../lib/server/env')();
-    var ctx = helper.getctx();
-    ctx.ddata = require('../lib/data/ddata')();
-    ctx.notifications = require('../lib/notifications')(env, ctx);
+describe('pen age (iage)', function ( ) {
+  const ctx = helper.getctx();
+  const iage = require('../lib/plugins/insulinage')(ctx);
+  const careportal = require('../lib/plugins/careportal')(ctx);
+  const NOW = moment('2027-01-18T12:00:00').valueOf();
 
-    var iage = require('../lib/plugins/insulinage')(ctx);
-    var sandbox = require('../lib/sandbox')(ctx);
-    function prepareSandbox ( ) {
-        var sbx = require('../lib/sandbox')().serverInit(env, ctx);
-        sbx.offerProperty('iob', function () {
-            return {iob: 0};
-        });
-        return sbx;
-    }
+  function pill (treatments, now) {
+    let shown;
+    const clientCtx = {
+      settings: {}
+      , pluginBase: { updatePillText: function (plugin, options) { shown = options; } }
+      , language: require('../lib/language')()
+    };
+    const sbx = require('../lib/sandbox')(ctx).clientInit(clientCtx, now || NOW, { insulinchangeTreatments: treatments });
+    iage.setProperties(sbx);
+    iage.updateVisualisation(sbx);
+    return { shown: shown, props: sbx.properties.iage };
+  }
 
-    it('set a pill to the current insulin age', function (done) {
+  function daysAgo (days, notes) {
+    return { eventType: 'Insulin Change', notes: notes, mills: moment(NOW).subtract(days, 'days').valueOf() };
+  }
 
-        var data = {
-            insulinchangeTreatments: [
-                {eventType: 'Insulin Change', notes: 'Foo', mills: Date.now() - 48 * 60 * 60000}
-                , {eventType: 'Insulin Change', notes: 'Bar', mills: Date.now() - 24 * 60 * 60000}
-            ]
-        };
+  it('is offered as Pen Age in settings and the treatment menu', function () {
+    iage.label.should.equal('Pen Age');
+    careportal.getEventTypes().find(e => e.val === 'Insulin Change').name.should.equal('Pen Age (new pen)');
+  });
 
-        var ctx = {
-            settings: {}
-            , pluginBase: {
-                updatePillText: function mockedUpdatePillText(plugin, options) {
-                    options.value.should.equal('1d0h');
-                    options.info[1].value.should.equal('Bar');
-                    done();
-                }
-            }
-        };
-       ctx.language = require('../lib/language')();
+  it('counts the first day as day 1 and turns at midnight', function () {
+    const start = { eventType: 'Insulin Change', mills: moment('2026-12-22T19:00:00').valueOf() };
+    pill([start], moment('2026-12-22T23:59:00').valueOf()).shown.value.should.equal('Day 1');
+    pill([start], moment('2026-12-23T00:01:00').valueOf()).shown.value.should.equal('Day 2');
+    pill([start], moment('2027-01-18T08:00:00').valueOf()).shown.value.should.equal('Day 28');
+  });
 
-        var sbx = sandbox.clientInit(ctx, Date.now(), data);
-        iage.setProperties(sbx);
-        iage.updateVisualisation(sbx);
+  it('uses the newest pen and shows its notes', function () {
+    const result = pill([daysAgo(1, 'new'), daysAgo(27, 'old')]);
+    result.shown.value.should.equal('Day 2');
+    result.shown.label.should.equal('PAGE');
+    result.shown.info[1].value.should.equal('new');
+  });
 
-    });
+  it('is plain through day 25, yellow from 26, red from 28', function () {
+    pill([daysAgo(24)]).props.level.should.equal(levels.NONE);
+    pill([daysAgo(25)]).shown.pillClass.should.equal('warn');
+    pill([daysAgo(26)]).shown.pillClass.should.equal('warn');
+    pill([daysAgo(27)]).shown.pillClass.should.equal('urgent');
+  });
 
-    it('set a pill to the current insulin age', function (done) {
+  it('ignores a pen dated in the future and copes with none', function () {
+    pill([daysAgo(-1)]).props.found.should.equal(false);
+    pill([]).props.found.should.equal(false);
+  });
 
-        var data = {
-            insulinchangeTreatments: [
-                {eventType: 'Insulin Change', notes: 'Foo', mills: Date.now() - 48 * 60 * 60000}
-                , {eventType: 'Insulin Change', notes: '', mills: Date.now() - 59 * 60000}
-            ]
-        };
-
-        var ctx = {
-            settings: {}
-            , pluginBase: {
-                updatePillText: function mockedUpdatePillText(plugin, options) {
-                    options.value.should.equal('0h');
-                    options.info.length.should.equal(1);
-                    done();
-                }
-            }
-        };
-       ctx.language = require('../lib/language')();
-
-        var sbx = sandbox.clientInit(ctx, Date.now(), data);
-        iage.setProperties(sbx);
-        iage.updateVisualisation(sbx);
-
-    });
-
-
-    it('trigger a warning when insulin is 48 hours old', function (done) {
-        ctx.notifications.initRequests();
-
-        var before = Date.now() - (48 * 60 * 60 * 1000);
-
-        ctx.ddata.insulinchangeTreatments = [{eventType: 'Insulin Change', mills: before}];
-
-        var sbx = prepareSandbox();
-        sbx.extendedSettings = { 'enableAlerts': 'TRUE' };
-        iage.setProperties(sbx);
-        iage.checkNotifications(sbx);
-
-        var highest = ctx.notifications.findHighestAlarm('IAGE');
-        highest.level.should.equal(levels.WARN);
-        highest.title.should.equal('Insulin reservoir age 48 hours');
-        done();
-    });
-
+  it('never sends notifications', function () {
+    (iage.checkNotifications === undefined).should.equal(true);
+  });
 });
